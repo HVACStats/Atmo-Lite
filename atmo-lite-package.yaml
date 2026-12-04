@@ -1,0 +1,478 @@
+# Shared Atmo Lite ESPHome package. Device settings and credentials belong in the local YAML.
+substitutions:
+  dallas_supply_address: "0x6500000022473328"
+  return_temp_offset_c: "0.0"
+  return_humidity_offset_pct: "0.0"
+  supply_temp_offset_c: "0.0"
+  room_temp_offset_c: "-2.1"
+  room_humidity_offset_pct: "0.0"
+  scd41_temp_offset_c: "0.0"
+  scd41_humidity_offset_pct: "0.0"
+  bme688_temp_offset_c: "1.75"
+  pressure_zero_offset_pa: "0.0"
+  return_temp_name: "HVAC Return Temp"
+  return_humidity_name: "HVAC Return Humidity"
+  supply_temp_name: "HVAC Supply Temp Dallas"
+  room_temp_name: "Room SHT45 Temp"
+  room_humidity_name: "Room SHT45 Humidity"
+  scd41_co2_name: "SCD41 CO2"
+  scd41_temp_name: "SCD41 Temp"
+  scd41_humidity_name: "SCD41 Humidity"
+  pressure_pa_name: "Pressure 1 Pa"
+  pressure_inh2o_name: "Pressure 1 inH₂O"
+  bme688_temperature_name: "BME688 Temperature"
+  bme688_humidity_name: "BME688 Humidity"
+  bme688_pressure_name: "BME688 Pressure"
+  bme688_iaq_name: "BME688 IAQ"
+  bme688_eco2_name: "BME688 eCO2"
+  bme688_voc_name: "BME688 VOC"
+  bme688_gas_resistance_name: "BME688 Gas Resistance"
+  bme688_pressure_hpa_name: "BME688 Pressure hPa"
+  bme688_accuracy_name: "BME688 Accuracy"
+  bme688_air_quality_name: "BME688 Air Quality"
+  bme688_voc_level_name: "BME688 VOC Level"
+  motion_name: "Motion"
+  button_name: "Button"
+  restart_name: "Atmo-03 Restart"
+  relay_1_name: "Relay 1"
+  relay_2_name: "Relay 2"
+  rgb_all_name: "RGB All"
+  rgb_1_name: "RGB 1"
+  rgb_2_name: "RGB 2"
+  rgb_3_name: "RGB 3"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+web_server:
+  port: 80
+  version: 3
+  sorting_groups:
+    - id: grp_outputs
+      name: "Outputs"
+      sorting_weight: 10
+    - id: grp_room
+      name: "Mechanical Room"
+      sorting_weight: 20
+    - id: grp_hvac
+      name: "HVAC"
+      sorting_weight: 30
+    - id: grp_hvr
+      name: "HRV"
+      sorting_weight: 40
+    - id: grp_pressure
+      name: "Pressure"
+      sorting_weight: 50
+    - id: grp_indicator
+      name: "Indicator"
+      sorting_weight: 60
+    - id: grp_IAQ
+      name: "Air Quality"
+      sorting_weight: 70
+    - id: grp_light
+      name: "Light"
+      sorting_weight: 80
+    - id: grp_settings
+      name: "Settings"
+      sorting_weight: 90
+
+logger:
+  baud_rate: 115200
+  hardware_uart: UART0
+
+ota:
+  - platform: esphome
+
+captive_portal:
+
+one_wire:
+  - platform: gpio
+    pin: GPIO10
+    id: bus1
+
+i2c:
+  sda: GPIO9
+  scl: GPIO8
+  scan: true
+  id: bus_a
+  frequency: 100kHz
+  timeout: 10ms
+
+# BME680 / BSEC2 hub
+bme68x_bsec2_i2c:
+  address: 0x76
+  model: bme688
+  sample_rate: LP
+  i2c_id: multiplex0channel6   # change this to the mux channel your BME680 is on
+  temperature_offset: ${bme688_temp_offset_c}
+
+tca9548a:
+  - id: multiplex0
+    i2c_id: bus_a
+    address: 0x70
+    channels:
+      - bus_id: multiplex0channel0
+        channel: 0
+      - bus_id: multiplex0channel1
+        channel: 1
+      - bus_id: multiplex0channel2
+        channel: 2
+      - bus_id: multiplex0channel3
+        channel: 3
+      - bus_id: multiplex0channel4
+        channel: 4
+      - bus_id: multiplex0channel5
+        channel: 5
+      - bus_id: multiplex0channel6
+        channel: 6
+      - bus_id: multiplex0channel7
+        channel: 7
+
+sensor:
+
+  - platform: sht3xd
+    i2c_id: multiplex0channel1
+    address: 0x44
+    temperature:
+      name: "${return_temp_name}"
+      id: hvac_hrv_in_temp
+      icon: "mdi:thermometer"
+      accuracy_decimals: 2
+      filters:
+        - offset: ${return_temp_offset_c}
+        - lambda: return x * (9.0/5.0) + 32.0;
+      unit_of_measurement: "°F"
+      web_server:
+        sorting_group_id: grp_hvr
+        sorting_weight: 2
+    humidity:
+      name: "${return_humidity_name}"
+      icon: "mdi:water-percent"
+      accuracy_decimals: 2
+      filters:
+        - offset: ${return_humidity_offset_pct}
+      web_server:
+        sorting_group_id: grp_hvr
+        sorting_weight: 3
+    update_interval: 10s
+
+  - platform: dallas_temp
+    one_wire_id: bus1
+    address: ${dallas_supply_address}
+    name: "${supply_temp_name}"
+    id: Dallas_1
+    update_interval: 10s
+    icon: "mdi:thermometer"
+    accuracy_decimals: 2
+    filters:
+      - offset: ${supply_temp_offset_c}
+      - lambda: return x * (9.0/5.0) + 32.0;
+    unit_of_measurement: "°F"
+    web_server:
+      sorting_group_id: grp_hvac
+      sorting_weight: 1
+
+  - platform: sht4x
+    i2c_id: multiplex0channel6
+    address: 0x44
+    temperature:
+      name: "${room_temp_name}"
+      id: Room_SHT45_Temp
+      icon: "mdi:thermometer"
+      accuracy_decimals: 2
+      filters:
+        - offset: ${room_temp_offset_c}
+        - lambda: return x * (9.0/5.0) + 32.0;
+      unit_of_measurement: "°F"
+      web_server:
+        sorting_group_id: grp_hvac
+        sorting_weight: 2
+    humidity:
+      name: "${room_humidity_name}"
+      icon: "mdi:water-percent"
+      accuracy_decimals: 2
+      filters:
+        - offset: ${room_humidity_offset_pct}
+      web_server:
+        sorting_group_id: grp_hvac
+        sorting_weight: 3
+    update_interval: 10s
+
+  - platform: scd4x
+    i2c_id: multiplex0channel6
+    co2:
+      name: "${scd41_co2_name}"
+      web_server:
+        sorting_group_id: grp_IAQ
+        sorting_weight: 5
+    temperature:
+      name: "${scd41_temp_name}"
+      icon: "mdi:thermometer"
+      accuracy_decimals: 2
+      filters:
+        - offset: ${scd41_temp_offset_c}
+        - lambda: return x * (9.0/5.0) + 32.0;
+      unit_of_measurement: "°F"
+      web_server:
+        sorting_group_id: grp_room
+        sorting_weight: 2
+    humidity:
+      name: "${scd41_humidity_name}"
+      icon: "mdi:water-percent"
+      filters:
+        - offset: ${scd41_humidity_offset_pct}
+      web_server:
+        sorting_group_id: grp_room
+        sorting_weight: 4
+    update_interval: 10s
+    measurement_mode: periodic
+    automatic_self_calibration: true
+
+  - platform: sdp3x
+    i2c_id: multiplex0channel4
+    address: 0x25
+    name: "${pressure_pa_name}"
+    unit_of_measurement: "Pa"
+    id: sdp810_pressure_pa_1
+    icon: "mdi:gauge"
+    device_class: pressure
+    update_interval: 1s
+    filters:
+      - median:
+          window_size: 7
+          send_every: 1
+          send_first_at: 1
+      # The SDP3x driver publishes hPa. Convert before applying the Pa offset.
+      - multiply: 100.0
+      - offset: ${pressure_zero_offset_pa}
+    web_server:
+      sorting_group_id: grp_pressure
+      sorting_weight: 1
+
+  - platform: template
+    name: "${pressure_inh2o_name}"
+    id: pressure_1_inh2o
+    icon: "mdi:gauge"
+    unit_of_measurement: "inH₂O"
+    accuracy_decimals: 3
+    state_class: measurement
+    update_interval: 1s
+    lambda: |-
+      if (isnan(id(sdp810_pressure_pa_1).state)) return NAN;
+      return id(sdp810_pressure_pa_1).state * 0.00401463f;
+    web_server:
+      sorting_group_id: grp_pressure
+      sorting_weight: 1
+
+#BME688 (Temp, Humidity, Gas Resistance, Pressure)
+  - platform: bme68x_bsec2
+    temperature:
+      name: "${bme688_temperature_name}"
+      filters:
+        - throttle: 10s
+    humidity:
+      name: "${bme688_humidity_name}"
+      filters:
+        - throttle: 10s
+    pressure:
+      name: "${bme688_pressure_name}"
+      id: bme688_pressure
+      filters:
+        - throttle: 10s
+    iaq:
+      name: "${bme688_iaq_name}"
+      id: bme688_iaq
+      filters:
+        - throttle: 10s
+    co2_equivalent:
+      name: "${bme688_eco2_name}"
+      filters:
+        - throttle: 10s
+    breath_voc_equivalent:
+      name: "${bme688_voc_name}"
+      id: bme688_voc
+      filters:
+        - throttle: 10s
+    gas_resistance:
+      name: "${bme688_gas_resistance_name}"
+      filters:
+        - throttle: 10s
+
+  - platform: template
+    name: "${bme688_pressure_hpa_name}"
+    unit_of_measurement: "hPa"
+    state_class: measurement
+    accuracy_decimals: 1
+    lambda: |-
+      return id(bme688_pressure).state;
+    update_interval: 10s
+
+text_sensor:
+  - platform: bme68x_bsec2
+    iaq_accuracy:
+      name: "${bme688_accuracy_name}"
+
+  - platform: template
+    name: "${bme688_air_quality_name}"
+    icon: "mdi:air-filter"
+    update_interval: 10s
+    lambda: |-
+      if (isnan(id(bme688_iaq).state)) {
+        return {"Unknown"};
+      }
+
+      float iaq = id(bme688_iaq).state;
+
+      if (iaq <= 50) {
+        return {"Excellent"};
+      } else if (iaq <= 100) {
+        return {"Good"};
+      } else if (iaq <= 150) {
+        return {"Lightly Polluted"};
+      } else if (iaq <= 200) {
+        return {"Moderately Polluted"};
+      } else if (iaq <= 250) {
+        return {"Heavily Polluted"};
+      } else if (iaq <= 350) {
+        return {"Severely Polluted"};
+      } else {
+        return {"Extremely Polluted"};
+      }
+
+  - platform: template
+    name: "${bme688_voc_level_name}"
+    icon: "mdi:chemical-weapon"
+    update_interval: 10s
+    lambda: |-
+      if (isnan(id(bme688_voc).state)) {
+        return {"Unknown"};
+      }
+
+      float voc = id(bme688_voc).state;
+
+      if (voc < 0.5) {
+        return {"Clean"};
+      } else if (voc < 1.0) {
+        return {"Low VOC"};
+      } else if (voc < 2.0) {
+        return {"Moderate VOC"};
+      } else if (voc < 3.0) {
+        return {"High VOC"};
+      } else {
+        return {"Very High VOC"};
+      }
+
+binary_sensor:
+  - platform: gpio
+    pin: GPIO12
+    name: "${motion_name}"
+    icon: "mdi:motion-sensor"
+    device_class: motion
+    web_server:
+      sorting_group_id: grp_indicator
+      sorting_weight: 1
+
+  - platform: gpio
+    pin:
+      number: 13
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    name: "${button_name}"
+    icon: "mdi:gesture-tap-button"
+    on_press:
+      - switch.toggle: Relay_1
+    web_server:
+      sorting_group_id: grp_indicator
+      sorting_weight: 1
+
+status_led:
+  pin: GPIO11
+
+button:
+  - platform: restart
+    name: "${restart_name}"
+    id: restart_btn
+
+switch:
+  - platform: gpio
+    id: Relay_1
+    name: "${relay_1_name}"
+    icon: "mdi:toggle-switch"
+    pin:
+      number: GPIO2
+      inverted: true
+      mode:
+        output: true
+        pullup: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    web_server:
+      sorting_group_id: grp_outputs
+      sorting_weight: 2
+
+  - platform: gpio
+    id: Relay_2
+    name: "${relay_2_name}"
+    icon: "mdi:toggle-switch"
+    pin:
+      number: GPIO1
+      inverted: true
+      mode:
+        output: true
+        pullup: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    web_server:
+      sorting_group_id: grp_outputs
+      sorting_weight: 3
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: mod_rgb_strip
+    name: "${rgb_all_name}"
+    icon: "mdi:led-strip-variant"
+    pin: GPIO48
+    num_leds: 3
+    chipset: WS2812
+    channel_colors: GRB
+    web_server:
+      sorting_group_id: grp_light
+      sorting_weight: 1
+
+  - platform: partition
+    id: rgb_1
+    name: "${rgb_1_name}"
+    icon: "mdi:led-strip-variant"
+    segments:
+      - id: mod_rgb_strip
+        from: 0
+        to: 0
+    web_server:
+      sorting_group_id: grp_light
+      sorting_weight: 2
+
+  - platform: partition
+    id: rgb_2
+    name: "${rgb_2_name}"
+    icon: "mdi:led-strip-variant"
+    segments:
+      - id: mod_rgb_strip
+        from: 1
+        to: 1
+    web_server:
+      sorting_group_id: grp_light
+      sorting_weight: 3
+
+  - platform: partition
+    id: rgb_3
+    name: "${rgb_3_name}"
+    icon: "mdi:led-strip-variant"
+    segments:
+      - id: mod_rgb_strip
+        from: 2
+        to: 2
+    web_server:
+      sorting_group_id: grp_light
+      sorting_weight: 4
